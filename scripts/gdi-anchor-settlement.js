@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { cstNow } = require('../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * GDI 外部锚点 · 结算脚本（P-2 · 观察期 2026-09-05 → 2026-10-05）
  *
@@ -273,10 +274,10 @@ if (c5 && c5.verdict === 'fail') verdict.note = `⚠️ C 组有失守项（C5�
 
 const REGEN = !!(AS_OF && AS_OF !== REAL_TODAY);
 const report = {
-  generatedAt: new Date().toISOString(),
+  generatedAt: cstNow(),
   asOf: AS_OF || null,
   regenerated: REGEN,
-  note: REGEN ? `补生成：本文件记录「${AS_OF} 收盘检查点」，实际生成于 ${new Date().toISOString()}（非当日原生跑批）` : null,
+  note: REGEN ? `补生成：本文件记录「${AS_OF} 收盘检查点」，实际生成于 ${cstNow()}（非当日原生跑批）` : null,
   window: { from: FROM, to: TO },
   label: LABEL || null,
   A_coverage: cov,

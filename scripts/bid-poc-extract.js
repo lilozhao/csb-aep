@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { businessDayOf, cstIso } = require('../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * BID PoC 抽数脚本 v1 — W-12
  * 判据来源：csb-aep/docs/bid-poc-criteria.md（口径先写死，脚本只实现，不改口径）
@@ -83,7 +84,7 @@ function extractTodoPromises() {
     items.push({
       id, title,
       state, stateKind: state ? TERMINAL[state].kind : 'unknown',
-      start: start ? start.toISOString() : null,
+      start: start ? cstIso(start) : null,
       startInWindow: inWindow(start),
       anchor,
       hasAnchor: anchor.length > 0,
@@ -155,7 +156,7 @@ function extractCorrectionsMd() {
     // 自纠 vs 对邻：出现"若兰犯"/"自纠"→ self；出现连接名→ 双向候选
     const selfOnly = /若兰犯|自纠|一澜纠正|一澜指出/.test(b);
     entries.push({
-      date: date ? date.toISOString() : null,
+      date: date ? cstIso(date) : null,
       head: head.slice(0, 50),
       inWindow: inWindow(date),
       target,                 // 纠错对象（连接）；null = 无对象（按判据不计入双向性）
@@ -194,10 +195,10 @@ function extractOutbox() {
     const low = f.toLowerCase();
     if (/promise|commit-|承诺/.test(low) || /reply-|deleg-|brief-|next|opsheet|notice/.test(low)) {
       // 仅作为"可能含承诺"的候选，需人工核；不直接计分
-      promises.push({ file: f, date: d ? d.toISOString() : null, inWindow: inWindow(d), target });
+      promises.push({ file: f, date: d ? cstIso(d) : null, inWindow: inWindow(d), target });
     }
     if (/correct|更正|纠错|我说错/.test(low)) {
-      corrections.push({ file: f, date: d ? d.toISOString() : null, inWindow: inWindow(d), target });
+      corrections.push({ file: f, date: d ? cstIso(d) : null, inWindow: inWindow(d), target });
     }
   }
   return { byAgent, promiseCandidates: promises, correctionFiles: corrections, total: files.length };
@@ -294,8 +295,8 @@ function buildConnections(todo, ledger, corr, outbox, forum, mem) {
     const c = ensure(name);
     c.outboxFiles = v.files;
     c.outboxInWindow = v.inWindow;
-    c.first = v.first ? v.first.toISOString().slice(0, 10) : null;
-    c.last = v.last ? v.last.toISOString().slice(0, 10) : null;
+    c.first = v.first ? businessDayOf(v.first) : null;
+    c.last = v.last ? businessDayOf(v.last) : null;
   }
   // 纠错方向：outbox correction files = 我→对方
   for (const f of outbox.correctionFiles) {
@@ -372,7 +373,7 @@ const inboundAllSame = inboundRates.length > 1 && inboundRates.every(v => v === 
 
 const kai_ = {
   windowDays: WINDOW_DAYS,
-  window: { lo: WINDOW_LO.toISOString(), hi: NOW.toISOString() },
+  window: { lo: cstIso(WINDOW_LO), hi: cstIso(NOW) },
   promiseTodo: {
     inWindow: todoInWin.length,
     fulfilled: todoFulfilled.length,
@@ -426,7 +427,7 @@ const kai_ = {
 
 // ---------- 打印 ----------
 const pad = (s, n) => String(s == null ? '' : s).padEnd(n);
-console.log('═══ BID PoC 首批读数 · ' + NOW.toISOString().slice(0, 19) + ' CST窗口=' + WINDOW_DAYS + 'd ═══');
+console.log('═══ BID PoC 首批读数 · ' + cstIso(NOW).slice(0, 19) + ' CST窗口=' + WINDOW_DAYS + 'd ═══');
 console.log('\n[1] 承诺 · TODO.md 状态机（窗口 ' + kai_.window.lo.slice(0, 10) + ' → ' + kai_.window.hi.slice(0, 10) + '）');
 console.log('  TODO 总条目=' + todo.items.length + ' · 窗口内起=' + todoInWin.length +
   ' · ✅履约=' + todoFulfilled.length + ' · ⛔撤回=' + todoWithdrawn.length + ' · 未闭环=' + todoOpen.length +

@@ -1,3 +1,4 @@
+const { cstNow } = require('../../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * 路径④ 结构密度（CSB-Structure · Epiplexity 迁移测试）
  *
@@ -270,7 +271,7 @@ class StructureEngine {
     if (results.length === 0) {
       return {
         path: 'structure',
-        timestamp: new Date().toISOString(),
+        timestamp: cstNow(),
         agentUrl: meta.agentUrl || null,
         verdict: VERDICT.UNDECIDED,
         reason: UNDECIDED_REASON.NOT_APPLICABLE,
@@ -295,7 +296,7 @@ class StructureEngine {
     const reasons = results.filter((r) => r.reason).map((r) => r.reason);
     return {
       path: 'structure',
-      timestamp: new Date().toISOString(),
+      timestamp: cstNow(),
       agentUrl: meta.agentUrl || null,
       verdict: state,
       reason: state === VERDICT.UNDECIDED ? (reasons[0] || UNDECIDED_REASON.INSUFFICIENT_TELEMETRY) : null,

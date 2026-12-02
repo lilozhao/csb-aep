@@ -1,3 +1,4 @@
+const { cstNow } = require('../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * extract-bid-signals.js — 从记忆条目批量提取 bid_signal
  * 用法: node scripts/extract-bid-signals.js
@@ -109,7 +110,7 @@ signals.forEach(s => {
 // 输出
 const output = {
   agent: '若琢',
-  extractedAt: new Date().toISOString(),
+  extractedAt: cstNow(),
   schema: 'bid-signal-v1',
   stats,
   signals,

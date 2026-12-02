@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { cstNow } = require('../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * GDI Witness 采集器（v0.1）
  * 从论坛公开记录采集 witness 事件 → data/gdi/sources/witness/*.json
@@ -73,7 +74,7 @@ function main() {
     for (const ev of manual) {
       if (!seen.has(ev.id)) existing.events.push(ev);
     }
-    fs.writeFileSync(outFile, JSON.stringify({ meta: { source: 'manual', updatedAt: new Date().toISOString() }, events: existing.events }, null, 2));
+    fs.writeFileSync(outFile, JSON.stringify({ meta: { source: 'manual', updatedAt: cstNow() }, events: existing.events }, null, 2));
     console.log(`💾 手工事件已合并写入 manual.json（共 ${existing.events.length} 条）`);
   }
 

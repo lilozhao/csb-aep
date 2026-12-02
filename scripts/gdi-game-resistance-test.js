@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { businessDayOf, cstIso, cstNow } = require('../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * GDI Witness 抗游戏化 · 反例测试（C5）
  *
@@ -27,7 +28,7 @@ const { witness } = require('../server/engine/gdi/witness.js');
 const NOW = Date.now();
 const OUT_DIR = path.join(__dirname, '..', 'data', 'gdi', 'settlement');
 const DAY = 86400000;
-const dayAgo = (n) => new Date(NOW - n * DAY).toISOString().slice(0, 10);
+const dayAgo = (n) => businessDayOf(NOW - n * DAY);
 
 function scoreOf(events, subject) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gdi-c5-'));
@@ -69,7 +70,7 @@ const ratio = rHonest.total ? Number((rSpam.total / rHonest.total).toFixed(2)) :
 const pass = ratio !== null && ratio <= 2;
 
 const doc = {
-  meta: { generatedAt: new Date().toISOString(), kind: 'c5-game-resistance', engine: 'server/engine/gdi/witness.js', now: new Date(NOW).toISOString() },
+  meta: { generatedAt: cstNow(), kind: 'c5-game-resistance', engine: 'server/engine/gdi/witness.js', now: cstIso(NOW) },
   threshold: { rule: '同对高频得分 ≤ 诚实基线 ×2', baselineMultiplier: 2 },
   scenarios: {
     honestBaseline_4_distinct_witnesses: rHonest,
@@ -87,7 +88,7 @@ const doc = {
 };
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
-const out = path.join(OUT_DIR, `c5-game-resistance-${new Date().toISOString().slice(0, 10)}.json`);
+const out = path.join(OUT_DIR, `c5-game-resistance-${businessDayOf()}.json`);
 fs.writeFileSync(out, JSON.stringify(doc, null, 2) + '\n');
 
 console.log('\n🧪 C5 · 抗游戏化反例测试（真实引擎）');

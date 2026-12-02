@@ -1,3 +1,4 @@
+const { cstNow } = require('../../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * 白盒测试引擎
  * 直接读取 Agent 配置文件、记忆文件、技能文件，评估配置完整性和质量
@@ -120,7 +121,7 @@ class WhiteBoxEngine {
     }
 
     return {
-      timestamp: new Date().toISOString(),
+      timestamp: cstNow(),
       dimensions: results,
       score: this.calculateTotalScore(results),
     };

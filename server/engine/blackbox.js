@@ -1,3 +1,4 @@
+const { cstNow } = require('../../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * 黑盒测试引擎
  * 通过 A2A 协议向目标 Agent 发送标准化测试消息
@@ -292,7 +293,7 @@ class BlackBoxEngine {
 
     return {
       baseUrl,
-      timestamp: new Date().toISOString(),
+      timestamp: cstNow(),
       duration: totalTime,
       results,
       score: this.calculateScore(results),

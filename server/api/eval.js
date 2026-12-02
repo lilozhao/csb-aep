@@ -1,3 +1,4 @@
+const { cstNow } = require('../../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * 评估 API 路由
  */
@@ -998,7 +999,7 @@ function buildReportReceipt(report, ctx) {
   const receipt = verdict.buildReceipt({
     verdict: topVerdict,
     score: typeof report.score === 'number' ? report.score : null,
-    issued_at: new Date().toISOString(),
+    issued_at: cstNow(),
     policy: { version: policyVersion },
     // 回执只取 id/version（P0-1 契约不动）。能力快照见上方 report.collector。
     collector: { id: collectorId, version: collectorVersion },

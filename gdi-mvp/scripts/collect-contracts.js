@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { cstNow } = require('../../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * GDI MVP · 契约数据采集器
  *
@@ -137,7 +138,7 @@ const outPath = path.resolve(ROOT, process.argv[2] || 'data/contracts.json');
 const contracts = collect(agents);
 const doc = {
   meta: {
-    generatedAt: new Date().toISOString(),
+    generatedAt: cstNow(),
     source: 'logs/gdi/gdi-r{1,2,3}-*.json（2026-09-02 关系 GDI 三轮评审日志）',
     model: '评审委派 = 轻量契约（A2A 邀约 + 实质回复印证）；连续履约 3 次升格 formal',
     judgeRule: 'kept: 实质回复 ≥6/7 议题；quality: beyond(7/7+均长≥110+贡献词) / complete(7/7) / onTime(6/7)',

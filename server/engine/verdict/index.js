@@ -1,3 +1,4 @@
+const { cstNow } = require('./cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * CSB 判定内核 · 三态 + 回执 + 门
  * 版本：1.0.0 | 2026-11-02 | P0-1
@@ -280,7 +281,7 @@ const RECEIPT_CONDITIONAL = Object.freeze({
  */
 function buildReceipt(input = {}, opts = {}) {
   const ctx = input.ctx || {};
-  const now = input.issued_at || new Date().toISOString();
+  const now = input.issued_at || cstNow();
 
   const r = {
     receipt_id: input.receipt_id || `rcpt_${crypto.randomBytes(12).toString('hex')}`,

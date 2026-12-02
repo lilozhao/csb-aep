@@ -1,3 +1,4 @@
+const { businessDayOf, cstNow } = require('../../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * 路径③ 行为考古（CSB-Archaeology · P2-2 续）
  *
@@ -86,7 +87,7 @@ function daysBetween(a, b) {
  *    两种都是假数据，所以 source 必须一起报出去。
  */
 function changeCount(root, relPaths, windowDays) {
-  const since = new Date(Date.now() - windowDays * 86400000).toISOString().slice(0, 10);
+  const since = businessDayOf(Date.now() - windowDays * 86400000);
   try {
     const out = execFileSync('git', ['log', `--since=${since}`, '--pretty=format:%H', '--', ...relPaths],
       { cwd: root, encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -143,7 +144,7 @@ function dimMemoryDensity(root, cfg, ctx) {
   subs.push({
     key: 'coverage', name: '日记覆盖率',
     score: round10(coverage * 10),
-    evidence: `${dates.length} 篇 / 跨度 ${span} 天（${dates[0].toISOString().slice(0, 10)} → ${dates[dates.length - 1].toISOString().slice(0, 10)}）`,
+    evidence: `${dates.length} 篇 / 跨度 ${span} 天（${businessDayOf(dates[0])} → ${businessDayOf(dates[dates.length - 1])}）`,
     measurable: enough,
   });
 
@@ -397,7 +398,7 @@ class ArchaeologyEngine {
     if (dims.length === 0) {
       return {
         path: 'archaeology',
-        timestamp: new Date().toISOString(),
+        timestamp: cstNow(),
         agentPath: meta.agentPath,
         verdict: VERDICT.UNDECIDED,
         reason: UNDECIDED_REASON.NO_AUDIT_SOURCE,
@@ -426,7 +427,7 @@ class ArchaeologyEngine {
 
     return {
       path: 'archaeology',
-      timestamp: new Date().toISOString(),
+      timestamp: cstNow(),
       agentPath: meta.agentPath,
       verdict: state,
       reason: state === VERDICT.UNDECIDED

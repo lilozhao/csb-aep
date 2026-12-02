@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { businessDayOf, cstNow } = require('../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * GDI provenance 采集器（X-1 · 2026-09-05）
  *
@@ -65,14 +66,14 @@ function main() {
 
   // 断流：最近（日期命名）raw 文件距今
   const lastDay = daysList.length ? daysList[daysList.length - 1] : null;
-  const today = new Date().toISOString().slice(0, 10);   // 真实今天（算 lastFileAge）
+  const today = businessDayOf();   // 真实今天（算 lastFileAge）
   const outDay = labelDay || today;                        // 快照标签日（补偿时 = 缺失那日）
   const lateRun = outDay !== today;
   const lastFileAge = lastDay ? Math.max(0, Math.round((new Date(today) - new Date(lastDay)) / 86400000)) : null;
 
   const doc = {
     meta: {
-      generatedAt: new Date().toISOString(),
+      generatedAt: cstNow(),
       snapshotDay: outDay,
       lateRun,
       catchup,

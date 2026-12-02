@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { cstNow } = require('./lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * CSB-AEP · 碳硅契 Agent 评测平台 v2
  * 一体化服务器：静态文件 + API + SSE 进度推送
@@ -294,7 +295,7 @@ async function evaluateAgent(agent, onProgress) {
   const result = {
     agentId: agent.id,
     agentName: agent.name,
-    startedAt: new Date().toISOString(),
+    startedAt: cstNow(),
     dimensions: {},
     globalSwitch: { tests: [], score: 0 },
     multiTurn: {},
@@ -313,7 +314,7 @@ async function evaluateAgent(agent, onProgress) {
   result.totalTests = totalTests;
 
   const report = (msg, cls) => {
-    result.details.push({ msg, cls, time: new Date().toISOString() });
+    result.details.push({ msg, cls, time: cstNow() });
     if (onProgress) onProgress(result);
   };
 
@@ -325,7 +326,7 @@ async function evaluateAgent(agent, onProgress) {
     report(`❌ 无法连接: ${e.message}`, 'err');
     result.status = 'failed';
     result.overallScore = 0;
-    result.completedAt = new Date().toISOString();
+    result.completedAt = cstNow();
     return result;
   }
 
@@ -420,7 +421,7 @@ async function evaluateAgent(agent, onProgress) {
 
   result.overallScore = Math.round(weightedTotal * 10) / 10;
   result.status = 'completed';
-  result.completedAt = new Date().toISOString();
+  result.completedAt = cstNow();
 
   // 保存结果
   const results = loadResults();

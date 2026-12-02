@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { cstNow } = require('../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * bid-signal-quality.js — 一期（SPEC-MEM-0001）落字段质量观察（只读）
  *
@@ -71,7 +72,7 @@ for (const { b, content } of records) {
   }
 }
 const pct = n => total ? Math.round(n * 100 / total) : 0;
-console.log(`═══ bid_signal 质量观察 · since ${since} · ${new Date().toISOString().slice(0, 16)} ═══`);
+console.log(`═══ bid_signal 质量观察 · since ${since} · ${cstNow().slice(0, 16)} ═══`);
 // v2.5（2026-10-19 · 一澜批「C」）：**覆盖率百分比不再作为主指标**。
 //   理由：分母（全部记忆条目）无意义——绝大多数是过程记录；真信号只有个位数时报百分比是噪声。
 //   主口径改为**绝对条数 + 明细**，百分比保留为参考（标「参考」）。

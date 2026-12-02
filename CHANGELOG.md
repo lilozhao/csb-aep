@@ -6,6 +6,15 @@
 
 ---
 
+## v2.4.3（2026-12-02）— CST 时区口径收口（CST-01）
+
+一澜 2026-12-02 定：CSB 一切落盘时间与日切用 CST（UTC+8），不用 UTC。
+
+- 新增 `lib/cst.js`（偏移写死 +08:00，可 `CSB_BUSINESS_TZ_OFFSET` 覆盖）
+- 27 个文件 49 处 UTC 写法收敛（eval-server / server/engine/* / gdi-* / bid-*）
+- `server/engine/verdict/` 另放同名兄弟模块 `cst.js` —— 该目录有「可整体抽出、不许 ../ 上跳」的机械测试，绕开即违约
+- 闸门 0 违规；npm test 195/195
+
 ## v2.4.2（2026-11-04）— GDI 验链改分段：断点前照常计分
 
 **提交**：`b1307e7`

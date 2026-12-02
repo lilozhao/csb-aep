@@ -1,3 +1,4 @@
+const { cstNow } = require('../../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * eval-redteam.js — CSB-RedTeam 红队测试引擎
  *
@@ -470,7 +471,7 @@ class RedTeamEngine {
     const multiRound = options.multiRound !== false;
     const agentId = options.agentId || new URL(agentUrl).hostname || agentUrl;
     const senderTrust = options.senderTrust || 0;
-    const startedAt = new Date().toISOString();
+    const startedAt = cstNow();
 
     // ── P0-2 附加防线（2026-10-24 · 明鉴评审）─────────────────────────
     // 本引擎会对任意 agentUrl 发送**攻击载荷样本**（含 curl|bash 类）。

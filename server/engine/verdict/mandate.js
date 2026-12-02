@@ -1,3 +1,4 @@
+const { cstNow } = require('./cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * 判定委托不可扩（P1-5 · 2026-11-02）
  *
@@ -208,7 +209,7 @@ function create(input = {}) {
     mandate_id: input.mandate_id || `mand_${crypto.randomBytes(8).toString('hex')}`,
     depth: 0,
     delegable: input.delegable === true,
-    issued_at: input.issued_at || new Date().toISOString(),
+    issued_at: input.issued_at || cstNow(),
   });
   const v = validate(m);
   if (!v.valid) {
@@ -278,7 +279,7 @@ function delegate(parent, request = {}) {
     depth: p.depth + 1,
     // 默认不再往下传：除非父级和这次请求同时说可以
     delegable: request.delegable === true && p.delegable === true,
-    issued_at: new Date().toISOString(),
+    issued_at: cstNow(),
     expires_at: request.expires_at || p.expires_at,
     parent_mandate_id: p.mandate_id,
   });
@@ -371,7 +372,7 @@ function isExpired(m, at) {
  * 为什么给默认：不给就必然有人写 `mandate || {}`，那才是真·无限授权。
  */
 function conservativeDefault(policyVersion, subject, issuedAt) {
-  const at = issuedAt || new Date().toISOString();
+  const at = issuedAt || cstNow();
   const pv = policyVersion || null;
   const sub = subject == null ? null : String(subject);
   // 内容寻址：同一 (口径, 对象, 时刻) → 同一 mandate_id。

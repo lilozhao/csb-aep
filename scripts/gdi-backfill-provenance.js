@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { businessDayOf, cstNow } = require('../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * GDI provenance「回算」脚本（P-2 观察期补数 · 2026-09-23）
  *
@@ -21,11 +22,11 @@ const DAY_RE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 const argOf = (n, d) => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : d; };
 const FROM = argOf('--from', '2026-09-05');
-const TO = argOf('--to', new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+const TO = argOf('--to', businessDayOf(Date.now() - 86400000));
 
 const daysBetween = (a, b) => {
   const out = []; const d = new Date(a); const end = new Date(b);
-  while (d <= end) { out.push(d.toISOString().slice(0, 10)); d.setDate(d.getDate() + 1); }
+  while (d <= end) { out.push(businessDayOf(d)); d.setDate(d.getDate() + 1); }
   return out;
 };
 
@@ -61,7 +62,7 @@ const daily = daysBetween(FROM, TO).map((day) => {
 
 const doc = {
   meta: {
-    generatedAt: new Date().toISOString(),
+    generatedAt: cstNow(),
     source: 'csb-memory/data/raw/*.jsonl（按日重放）',
     kind: 'backfill-reconstructed',
     reconstructed: true,

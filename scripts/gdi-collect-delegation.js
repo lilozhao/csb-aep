@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { cstNow } = require('../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * GDI delegation 采集器（X-1 · 2026-09-05）
  *
@@ -44,7 +45,7 @@ function main() {
   }
 
   const meta = {
-    generatedAt: new Date().toISOString(),
+    generatedAt: cstNow(),
     source: 'csb-a2a-aip/delegation-audit.jsonl',
     copied, skippedTest, dup, totalInSource: src.length,
     note: skippedTest > 0 ? `跳过 ${skippedTest} 条 test fixture` : undefined,

@@ -1,3 +1,4 @@
+const { cstNow } = require('../../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * 路径② 互评网络（P2-2 · 2026-11-03）
  *
@@ -296,7 +297,7 @@ class MutualEngine {
 
     return {
       path: 'mutual',
-      timestamp: new Date().toISOString(),
+      timestamp: cstNow(),
       verdict: top,
       reason: top === VERDICT.UNDECIDED
         ? (participation.reason || verdict.UNDECIDED_REASON.INSUFFICIENT_TELEMETRY)

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { cstIso } = require('../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * bid-state-check.js — BID 取数来源「产出自监控」（W-17 · 观测侧，只读）
  *
@@ -85,7 +86,7 @@ function readCurrent() {
     peerNull,
     peerNullPct: total ? +(100 * peerNull / total).toFixed(1) : null,
     byKind, byState,
-    mtime: fs.statSync(SIGNALS_FILE).mtime.toISOString(),
+    mtime: fs.statSync(SIGNALS_FILE).cstIso(mtime),
   };
 }
 
@@ -101,7 +102,7 @@ function readLast() {
 const cur = readCurrent();
 const last = readLast();
 const now = new Date();
-const atISO = now.toISOString();
+const atISO = cstIso(now);
 
 let state, deltaTotal = null, deltaRealtime = null, ageHours = null;
 if (!cur.present) {

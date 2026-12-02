@@ -1,3 +1,4 @@
+const { cstIso } = require('../../../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * GDI 观测引擎（GdiObserver）· CSB-AEP v2.3
  *
@@ -132,7 +133,7 @@ class GdiObserver {
    */
   observe(agentName, opts = {}) {
     const now = opts.now || new Date();
-    const ts = now.toISOString();
+    const ts = cstIso(now);
     const contracts = this.loadContracts().filter(c => c.promisor === agentName);
     const refs = this.loadReferences().filter(r => r.target === agentName);
     const auditDir = this.auditDir;

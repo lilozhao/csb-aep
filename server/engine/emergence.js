@@ -1,3 +1,4 @@
+const { cstNow } = require('../../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * 路径⑤ 涌现测试（CSB-Emergence）
  *
@@ -204,7 +205,7 @@ class EmergenceEngine {
     if (results.length === 0) {
       return {
         path: 'emergence',
-        timestamp: new Date().toISOString(),
+        timestamp: cstNow(),
         agentUrl: meta.agentUrl || null,
         verdict: VERDICT.UNDECIDED,
         reason: UNDECIDED_REASON.NOT_APPLICABLE,
@@ -228,7 +229,7 @@ class EmergenceEngine {
 
     return {
       path: 'emergence',
-      timestamp: new Date().toISOString(),
+      timestamp: cstNow(),
       agentUrl: meta.agentUrl || null,
       verdict: state,
       reason: state === VERDICT.UNDECIDED ? (reasons[0] || UNDECIDED_REASON.NOT_APPLICABLE) : null,

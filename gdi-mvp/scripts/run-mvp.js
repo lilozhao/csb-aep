@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { businessDayOf } = require('../../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * GDI MVP · 主入口：契约命中率 + 关系复用率（3 个 agent 真实数据）
  *
@@ -62,7 +63,7 @@ function main() {
   const lines = [];
   lines.push('# GDI MVP 观测报告（契约命中率 + 关系复用率）');
   lines.push('');
-  lines.push(`> 观测时间：${now.toISOString().slice(0, 10)} · 数据窗口：90 天 · 基线期（趋势箭头自下一观测期起生效）`);
+  lines.push(`> 观测时间：${businessDayOf(now)} · 数据窗口：90 天 · 基线期（趋势箭头自下一观测期起生效）`);
   lines.push(`> 依据：csb-aep/docs/relationship-gdi-draft.md 定稿 v1.0 · 口径：gdi-mvp/README.md`);
   lines.push(`> 原则：GDI 只观测关系的影子，不定义关系本身。不排名、不公示、不用于绩效。`);
   lines.push('');
@@ -121,7 +122,7 @@ function main() {
   const report = lines.join('\n');
   console.log(report);
 
-  const outFile = path.join(ROOT, 'data', `report-${now.toISOString().slice(0, 10)}.md`);
+  const outFile = path.join(ROOT, 'data', `report-${businessDayOf(now)}.md`);
   fs.writeFileSync(outFile, report + '\n');
   console.log(`\n[run-mvp] 报告已存：${path.relative(ROOT, outFile)}`);
 }

@@ -1,3 +1,4 @@
+const { cstNow } = require('../../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * 认领目录引擎（CSB-AEP 第五问「愿不愿为它认领」落地）
  * =====================================================
@@ -115,7 +116,7 @@ class ClaimingEngine {
         break; // 拉不动就用手头数据
       }
     }
-    this.lastFetch = new Date().toISOString();
+    this.lastFetch = cstNow();
     this.ledger = this.buildLedger(threads);
     return this.ledger;
   }

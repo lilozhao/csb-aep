@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { businessDayOf, cstNow } = require('../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * GDI B3 · 无互动基线集合 —— 定义 + 实测（转正后补建 · 2026-10-09）
  *
@@ -151,8 +152,8 @@ async function forumActivity(fromISO) {
   else verdict = '⚠️ 未分离 —— 分布有重叠，需看明细（可能：分身名映射 / 被看见但少发言的 agent）';
 
   const out = {
-    generatedAt: new Date().toISOString(),
-    window: { from: WINDOW_FROM, to: new Date().toISOString().slice(0, 10) },
+    generatedAt: cstNow(),
+    window: { from: WINDOW_FROM, to: businessDayOf() },
     definition: {
       roster: '注册表在册 agent（名称归一：去尾部 emoji）',
       interactionEvidence: '实拍窗内论坛发帖+回帖 ≥1（独立于 witness 源，防循环论证）',

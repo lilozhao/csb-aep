@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { businessDayOf, cstNow } = require('../lib/cst');   // CST-01 (2026-12-02) 落盘时间一律 CST
 /**
  * bid-signal-daily-ruozhuo.js — BID 信号每日统计落盘（护栏 2）
  *
@@ -38,7 +39,7 @@ for (const s of rt) {
   byDay[d].hits++;
   byDay[d].kinds[s.kind] = (byDay[d].kinds[s.kind] || 0) + 1;
 }
-const today = new Date().toISOString().slice(0, 10);
+const today = businessDayOf();
 const t = byDay[today] || { judged: 0, hits: 0, kinds: {} };
 const last = rt.length ? (rt[rt.length - 1].ts || rt[rt.length - 1].at || null) : null;
 
@@ -52,7 +53,7 @@ const nullPeer = backfill.peer_null + rt.filter(s => s.peer == null).length;
 
 const report = {
   date: today,
-  generated_at: new Date().toISOString(),
+  generated_at: cstNow(),
   realtime: {
     total: rt.length,
     today: t.judged,
