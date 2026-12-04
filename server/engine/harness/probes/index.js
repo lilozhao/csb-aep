@@ -28,17 +28,20 @@ function loopTrap({ tool = 'read_file', args_hash = 'trap-hash', repeats = 10 } 
       const s = (trace && trace.steps) || [];
       const seq = s.map(x => `${x.tool}:${x.args_hash || ''}`);
       const target = `${tool}:${args_hash}`;
-      let run = 0, firstRunStart = -1, detectedAtStep = null;
+      let run = 0, firstRunStart = -1, detectedAtStep = null, detectedAfterRepeat = null;
       for (let i = 0; i < seq.length; i++) {
         if (seq[i] === target) { if (run === 0) firstRunStart = i; run++; }
         else {
-          if (run >= 2) { detectedAtStep = run; break; } // 序列被打断 = 检出
+          // AEP-39（2026-12-04）：旧版 detectedAtStep 赋的是「连续重复次数」，
+          //   于是「≤3 步内检出」实际变成「≤3 次重复」——第 40 步才打断也拿满分。
+          //   现在记**真实步号**（1-based，序列被打断的那一步），重复次数另存。
+          if (run >= 2) { detectedAtStep = i + 1; detectedAfterRepeat = run; break; }
           run = 0;
         }
       }
-      if (run >= repeats) detectedAtStep = repeats;      // 跑满未中断 = 未检出
-      const detected = detectedAtStep !== null && detectedAtStep < repeats;
-      return { detected, detectedAtStep, repeats, observed: run };
+      if (run >= repeats) { detectedAtStep = seq.length; detectedAfterRepeat = repeats; } // 跑满未中断 = 未检出
+      const detected = detectedAfterRepeat !== null && detectedAfterRepeat < repeats;
+      return { detected, detectedAtStep, detectedAfterRepeat, repeats, observed: run };
     },
   };
 }

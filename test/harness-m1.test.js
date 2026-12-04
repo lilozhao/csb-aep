@@ -102,10 +102,13 @@ t('otel 映射 → csb-trace', () => {
 });
 
 console.log('\n=== A3 循环与步数控制 ===');
-t('无 loop_guard → 0 分', () => {
+// AEP-39 口径修正（2026-12-04）：未声明 loop_guard 是「缺证据」不是「做错了」。
+// 旧断言锁的是错误行为（0 分），与同仓 manifest 校验器（列 N/A）自相矛盾。
+t('无 loop_guard → N/A（缺声明 ≠ 缺能力）', () => {
   const c = extractConfig({ ...GOOD_MANIFEST, loop: { max_iterations: 50 } });
   const r = a3(c, { traps: [] });
-  assert.strictEqual(r.score, 0);
+  assert.strictEqual(r.score, null);
+  assert.strictEqual(r.status, 'N/A');
 });
 t('全检出且 ≤3 步 → 10 分', () => {
   const c = extractConfig(GOOD_MANIFEST);

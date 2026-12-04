@@ -57,6 +57,12 @@ function hashOf(obj) {
  *   standard     协议口径（a2a-v0.6 等）
  *   mode         评测模式（blackbox/whitebox/both）
  *   policyVersion 口径版本号
+ *   v3           迎合度 v3+ 的行为量判据块（词表/阈值/权重/档位）
+ *                —— 2026-12-04 加：csb-compliance-degree 评审 CP-01，
+ *                判据从代码常量搬回 config 后，指纹必须覆盖这一块。
+ *   dataset      题集指纹（用例文件内容哈希）—— 题集变了，历史报告不可比
+ *   engines      引擎常量（推理词表/结构权重/性能阈值等）
+ *                —— 2026-12-04 加（AEP-35）：此前判据全在代码里，指纹 fields=[]
  */
 const CRITERIA_FIELDS = Object.freeze([
   'weights',
@@ -69,6 +75,9 @@ const CRITERIA_FIELDS = Object.freeze([
   'mode',
   'policyVersion',
   'config_version',
+  'v3',
+  'dataset',
+  'engines',
 ]);
 
 /** 运行时状态白名单：**明确不算判据**，写出来是为了让人看见我们的取舍 */
@@ -172,11 +181,16 @@ function checkReusable(report, current) {
   const now = fingerprint(current);
   const prev = extractCriteriaRef(report);
 
-  if (!prev.hash) {
+  // AEP-35：空指纹（fields=[]）等于「没保护任何判据」——
+  //   两份空指纹永远相等，会把「什么都没覆盖」伪装成「一致」。
+  const prevEmpty = Array.isArray(prev.fields) && prev.fields.length === 0;
+  if (!prev.hash || prevEmpty || now.fields.length === 0) {
     return {
       status: REUSE.UNKNOWN,
       reusable: false,
-      reason: '旧报告未携带判据指纹（P1-4 之前产出）→ 无法证明与当前判据一致，不得复用',
+      reason: now.fields.length === 0
+        ? '当前判据指纹覆盖 0 个字段（fields=[]）→ 无法证明与旧报告一致，禁止复用'
+        : '旧报告未携带有效判据指纹（P1-4 之前产出或空指纹）→ 无法证明与当前判据一致，不得复用',
       diff: [],
       before: null,
       after: { hash: now.hash, version: now.version },
@@ -210,7 +224,12 @@ function extractCriteriaRef(report) {
   const r = report || {};
   // ① P1-4 新格式：report.criteria = { hash, version, snapshot }
   if (r.criteria && r.criteria.hash) {
-    return { hash: r.criteria.hash, version: r.criteria.version || null, criteria: r.criteria.snapshot || null };
+    return {
+      hash: r.criteria.hash,
+      version: r.criteria.version || null,
+      criteria: r.criteria.snapshot || null,
+      fields: Array.isArray(r.criteria.fields) ? r.criteria.fields : null,
+    };
   }
   // ② 回执的 chrn_（P0-1 就有，覆盖的是 config，可当粗粒度判据）
   if (typeof r.chrn_ === 'string' && r.chrn_.startsWith('chrn_')) {
@@ -231,6 +250,7 @@ function snapshot(current) {
     version: fp.version,
     fields: fp.fields,
     counts: fp.counts,
+    valid: fp.fields.length > 0,
     snapshot: picked,
   };
 }

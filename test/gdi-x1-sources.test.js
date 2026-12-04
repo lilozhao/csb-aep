@@ -10,7 +10,18 @@ const path = require('path');
 const crypto = require('crypto');
 const { provenance } = require('../server/engine/gdi/provenance.js');
 const { GdiObserver } = require('../server/engine/gdi/index.js');
-const { DelegationManager } = require('../../csb-a2a-aip/delegation-manager.js');
+// AEP-07（2026-12-04）：净克隆门禁不能依赖兄弟仓。
+//   旧写法在隔离副本里直接 Cannot find module → npm test 红，
+//   且失败点与被测能力无关（「克隆即用」承诺不成立）。
+//   现在：缺兄弟仓 → 相关用例显式 skip 并写明原因，其余照跑。
+let DelegationManager = null;
+let delegationSkipReason = null;
+try {
+  ({ DelegationManager } = require('../../csb-a2a-aip/delegation-manager.js'));
+} catch (e) {
+  delegationSkipReason = `兄弟仓 csb-a2a-aip 不可用（${e.code || e.message}）→ 跳过委派审计用例；`
+    + '这不算通过，只是本仓没有该依赖。';
+}
 
 function tmpDir(prefix) { return fs.mkdtempSync(path.join(os.tmpdir(), prefix)); }
 
@@ -82,7 +93,7 @@ test('provenance 采集器：统计逻辑正确（sealed 全部带 distilled_to�
 
 // ---------- delegation audit 钩子 ----------
 
-test('DelegationManager：grant/revoke 产生哈希链 audit（GDI verify 可消费）', () => {
+test('DelegationManager：grant/revoke 产生哈希链 audit（GDI verify 可消费）', { skip: delegationSkipReason || false }, () => {
   const dir = tmpDir('del-audit-');
   const dm = new DelegationManager({ storePath: path.join(dir, 'delegations.json') });
   const t = dm.addTrust('一澜', '若兰', { scope: ['csb-protocol'], level: 'execute' });
@@ -105,7 +116,7 @@ test('DelegationManager：grant/revoke 产生哈希链 audit（GDI verify 可消
   }
 });
 
-test('DelegationManager：revokeAllBy 产生 revoke_all 事件（带 removed 计数）', () => {
+test('DelegationManager：revokeAllBy 产生 revoke_all 事件（带 removed 计数）', { skip: delegationSkipReason || false }, () => {
   const dir = tmpDir('del-revokeall-');
   const dm = new DelegationManager({ storePath: path.join(dir, 'delegations.json') });
   dm.addTrust('用户', '若兰', { scope: ['*'], level: 'request' });

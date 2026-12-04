@@ -21,6 +21,19 @@ KEEP_SERVER=${KEEP_SERVER:-false}  # 是否保持 AEP 服务运行
 REPORT_FILE=${REPORT_FILE:-""}    # 报告输出文件（空则不生成）
 AEP_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+# === 鉴权（AEP-38 · 2026-12-04）===
+# 服务端默认会生成 token 并写入 data/.aep-token（0600）。
+# 旧脚本全程裸 curl，一旦开 token 就 401 全废 —— 「安全」与「能用」二选一。
+# 现在：显式 AEP_API_TOKEN > 本机 token 文件 > 空（AEP_AUTH=off 时）。
+AEP_TOKEN=${AEP_API_TOKEN:-}
+if [[ -z "$AEP_TOKEN" && -r "$AEP_DIR/data/.aep-token" ]]; then
+  AEP_TOKEN=$(tr -d '\n\r' < "$AEP_DIR/data/.aep-token")
+fi
+AUTH_HEADER=()
+if [[ -n "$AEP_TOKEN" ]]; then
+  AUTH_HEADER=(-H "Authorization: Bearer $AEP_TOKEN")
+fi
+
 # === 颜色 ===
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -171,6 +184,7 @@ fi
 if [[ -n "$GDI_AGENT" ]]; then
   log "GDI 观测模式: $GDI_AGENT"
   GDI_RESP=$(curl -sf -X POST "http://localhost:$AEP_PORT/api/gdi/observe" \
+    "${AUTH_HEADER[@]}" \
     -H "Content-Type: application/json" \
     -d "{\"agentName\":\"$GDI_AGENT\",\"requester\":\"self-eval-cli\"}" --max-time 30 2>&1) || {
     err "GDI 观测失败: $GDI_RESP"
@@ -208,6 +222,7 @@ START_TIME=$(date +%s)
 
 # 发起评估
 RESP=$(curl -sf -X POST "http://localhost:$AEP_PORT/api/eval" \
+  "${AUTH_HEADER[@]}" \
   -H "Content-Type: application/json" \
   -d "$EVAL_BODY" \
   --max-time $CURL_MAX_TIME 2>&1) || {
@@ -224,7 +239,7 @@ fi
 
 # 获取详细结果
 sleep 2
-REPORT=$(curl -sf "http://localhost:$AEP_PORT/api/eval/$EVAL_ID" --max-time 30 2>&1) || {
+REPORT=$(curl -sf "${AUTH_HEADER[@]}" "http://localhost:$AEP_PORT/api/eval/$EVAL_ID" --max-time 30 2>&1) || {
   err "获取报告失败"
   exit 1
 }
@@ -328,7 +343,7 @@ echo ""
 if [[ -n "$REPORT_FILE" ]]; then
   log "生成报告: $REPORT_FILE"
   # 通过 API 获取完整 JSON，再用 Python 转 Markdown
-  curl -sf "http://localhost:$AEP_PORT/api/eval/$EVAL_ID" | \
+  curl -sf "${AUTH_HEADER[@]}" "http://localhost:$AEP_PORT/api/eval/$EVAL_ID" | \
     python3 "$AEP_DIR/generate-report.py" - "$REPORT_FILE" 2>/dev/null
   if [[ -f "$REPORT_FILE" ]]; then
     ok "报告已生成: $REPORT_FILE"

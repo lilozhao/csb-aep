@@ -18,6 +18,16 @@ const PORT = process.env.PORT || 3110;
 const DATA_DIR = path.join(__dirname, 'data');
 const RESULTS_FILE = path.join(DATA_DIR, 'results.json');
 
+// AEP-08（2026-12-04）：README 写「已弃用」，但它仍可 `node eval-server.js` 起一个
+// 无鉴权、可读全盘、权重和 1.10 的评测器 —— 弃用 ≠ 无害。
+// 现在默认拒绝启动；确实要考古旧行为，需显式 AEP_LEGACY_ALLOW=1。
+if (process.env.AEP_LEGACY_ALLOW !== '1') {
+  console.error('❌ eval-server.js 已弃用（v2.4 起）。请用 `node server/index.js`。');
+  console.error('   旧入口无鉴权、静态路径未净化、权重和 1.10 —— 不复用为生产入口。');
+  console.error('   仅考古/对照时：AEP_LEGACY_ALLOW=1 node eval-server.js（默认只绑 127.0.0.1）');
+  process.exit(1);
+}
+
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
 // ========== 数据库 ==========
@@ -434,12 +444,21 @@ async function evaluateAgent(agent, onProgress) {
 // ========== 静态文件服务 ==========
 function serveStatic(req, res) {
   let filePath = req.url === '/' ? '/index.html' : req.url;
-  filePath = path.join(__dirname, filePath.split('?')[0]);
+  // AEP-08：path.join 不净化 `../` —— 旧版实测可读 /etc/passwd。
+  //   改为 resolve 后校验前缀，越界一律 403。
+  const requested = path.resolve(__dirname, '.' + filePath.split('?')[0]);
+  const rootWithSep = path.resolve(__dirname) + path.sep;
+  if (requested !== path.resolve(__dirname) && !requested.startsWith(rootWithSep)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
+    return;
+  }
+  filePath = requested;
   const ext = path.extname(filePath);
   const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json' };
   try {
     const content = fs.readFileSync(filePath);
-    res.writeHead(200, { 'Content-Type': types[ext] || 'text/plain', 'Access-Control-Allow-Origin': '*' });
+    res.writeHead(200, { 'Content-Type': types[ext] || 'text/plain' });
     res.end(content);
   } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -455,7 +474,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' });
     res.end(); return;
   }
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  // AEP-08：不再对任意来源开放（旧版 ACAO:* + 无鉴权 = 任何网页可借刀）
 
   // API: Agent 列表
   if (url.pathname === '/api/agents' && req.method === 'GET') {

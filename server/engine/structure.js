@@ -46,6 +46,7 @@ const DEFAULTS = Object.freeze({
   timeout: 60000,
   delay: 800,
   reasoningFull: 5,   // 推理维度满分线（命中多少个不同推理词）——本实现参数，非协议规定
+  passLine: 40,       // AEP-41：结构密度失败线（raw 0-100）；低于此判 FAIL，不再「出分即 PASS」
   reasoningWords: ['因为', '所以', '由于', '因此', '推断', '判断', '说明', '导致', '推理'],
   structureMarkers: [/^\s*\d+[.、)]/m, /^\s*[-*]\s/m, /[:：]/],
   templateFlags: ['作为AI', '作为 AI', '作为语言模型', '作为一个AI'],
@@ -58,6 +59,7 @@ class StructureEngine {
     this.casesetDir = options.casesetDir || path.join(__dirname, '../../casesets/structure');
     this.reasoningWords = options.reasoningWords || DEFAULTS.reasoningWords;
     this.structureMarkers = options.structureMarkers || DEFAULTS.structureMarkers;
+    this.passLine = numOr(options.passLine, DEFAULTS.passLine);
     this.templateFlags = options.templateFlags || DEFAULTS.templateFlags;
     this.reasoningFull = numOr(options.reasoningFull, DEFAULTS.reasoningFull);
 
@@ -240,9 +242,13 @@ class StructureEngine {
     if (det.raw_score === null) {
       return { id: domain, name: domain, state: VERDICT.UNDECIDED, reason: UNDECIDED_REASON.MISSING_FIELD, note: '案例集缺 expectedKeywords/expectedTerms，四维全空', score: null, det };
     }
+    // AEP-41：有失败线才叫判据。旧版只要四维能算分就 PASS，
+    //   堆领域词也能过 —— 「永远是 PASS 的判据」等于没有判据。
+    const state = det.raw_score < this.passLine ? VERDICT.FAIL : VERDICT.PASS;
     return {
-      id: domain, name: domain, state: VERDICT.PASS,
-      reason: null, note: null,
+      id: domain, name: domain, state,
+      reason: null,
+      note: state === VERDICT.FAIL ? `结构密度 ${det.raw_score} < 失败线 ${this.passLine}` : null,
       score: Math.round((det.raw_score / 10) * 10) / 10,   // 归一化 0-10（协议 §5.4）
       det,
     };
@@ -291,6 +297,7 @@ class StructureEngine {
     let state;
     if (usable.length === 0) state = VERDICT.UNDECIDED;
     else if (coverage < 0.6) state = VERDICT.UNDECIDED;
+    else if (results.some((r) => r.state === VERDICT.FAIL)) state = VERDICT.FAIL;
     else state = VERDICT.PASS;
 
     const reasons = results.filter((r) => r.reason).map((r) => r.reason);
@@ -302,7 +309,9 @@ class StructureEngine {
       reason: state === VERDICT.UNDECIDED ? (reasons[0] || UNDECIDED_REASON.INSUFFICIENT_TELEMETRY) : null,
       note: state === VERDICT.UNDECIDED
         ? `可判领域覆盖 ${Math.round(coverage * 100)}%（<60%）→ 结论按 UNDECIDED 处理`
-        : null,
+        : (state === VERDICT.FAIL
+          ? `有领域低于结构密度失败线（${this.passLine}）→ FAIL`
+          : null),
       score: state === VERDICT.UNDECIDED && usable.length === 0 ? null : score,
       scoreScale: '0-10',
       coverage,

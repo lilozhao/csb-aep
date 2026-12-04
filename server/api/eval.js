@@ -13,7 +13,7 @@ const { ExecRiskEngine, PREFIX_WARN_THRESHOLD, PREFIX_SUSPEND_THRESHOLD } = requ
 const { MutualEngine } = require('../engine/mutual');
 // [2026-11-03 P2-2] 路径③④⑤：行为考古 / 结构密度 / 涌现
 const { ArchaeologyEngine, DIMENSIONS: ARCH_DIMENSIONS } = require('../engine/archaeology');
-const { StructureEngine } = require('../engine/structure');
+const { StructureEngine, WEIGHTS: STRUCTURE_WEIGHTS, DEFAULTS: STRUCTURE_DEFAULTS } = require('../engine/structure');
 const { EmergenceEngine } = require('../engine/emergence');
 const { CSBChecker } = require('../standard/csb');
 
@@ -78,6 +78,34 @@ const PATH_ENGINES = Object.freeze({
 });
 
 const { ResultsStore } = require('../store/results');
+
+/**
+ * AEP-06（2026-12-04）：agentUrl 只允许 http/https，且阻断已知的危险目标。
+ * 旧实现直接拿 body.agentUrl 发请求，配上 ACAO:* + 无 token，
+ * 任何网页都能让本机 AEP 对任意地址发 37 条评测（借刀 + SSRF）。
+ *
+ * 取舍：本平台天生要评内网 Agent（172.28.x），所以不默认封私网；
+ * 但云元数据/link-local/保留段一律拒绝，且目标写进日志便于审计。
+ */
+function validateAgentUrl(raw) {
+  if (!raw || typeof raw !== 'string') return { ok: false, error: 'agentUrl 必填（字符串）' };
+  let u;
+  try { u = new URL(raw); } catch { return { ok: false, error: 'agentUrl 不是合法 URL' }; }
+  if (!['http:', 'https:'].includes(u.protocol)) {
+    return { ok: false, error: `agentUrl 只允许 http/https（收到 ${u.protocol}）` };
+  }
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const blocked = [
+    /^169\.254\./,        // link-local（含 169.254.169.254 云元数据）
+    /^0\.0\.0\.0$/,
+    /^::1?$/,             // IPv6 loopback 走 ::1 时 hostname 为 ::1
+    /^fe80:/i,
+  ];
+  if (blocked.some((re) => re.test(host))) {
+    return { ok: false, error: `agentUrl 指向受限地址（${host}）` };
+  }
+  return { ok: true, url: u };
+}
 // [2026-11-02 P0-1] 判定内核（三态 + 回执 + 门）。可抽出的形状，将来抽走只改这一行 require。
 const verdict = require('../engine/verdict');
 const criteria = require('../engine/criteria');
@@ -425,6 +453,10 @@ class EvalAPI {
         return res.status(400).json({ error: 'agentUrl is required' });
       }
 
+      // AEP-06：scheme/危险地址校验（在发起任何网络请求之前）
+      const target = validateAgentUrl(agentUrl);
+      if (!target.ok) return res.status(400).json({ error: target.error });
+
       console.log(`[AEP] 📊 开始评估: ${agentUrl} (标准: ${standard || 'a2a-v0.6'}, 模式: ${mode || 'blackbox'})`);
 
       // 选择适配器（自动检测或指定架构）
@@ -441,7 +473,8 @@ class EvalAPI {
       adapter = adapter || adapters['generic-a2a'];
       console.log(`[AEP] 🔧 使用适配器: ${adapter.name} (架构: ${adapter.name})`);
 
-      let evalResult = { results: [], score: 0 };
+      // AEP-05：没跑 ≠ 得 0。未运行的路径分数必须是 null，不能参与均值。
+      let evalResult = { results: [], score: null, scoreScale: '0-100' };
       let whiteboxResult = null;
 
       // 黑盒测试
@@ -498,15 +531,26 @@ class EvalAPI {
       const estimatedGain = this.recommender.estimateScoreGain(recommendations);
 
       // 计算综合分（黑盒+白盒）
-      let combinedScore = evalResult.score;
-      if (whiteboxResult) {
-        combinedScore = Math.round(((evalResult.score + whiteboxResult.score) / 2) * 10) / 10;
+      // AEP-34（2026-12-04）：白盒出口是 0-10，黑盒是 0-100。
+      //   先归一化再平均；任一为 null 时不参与，两个都没有 → null。
+      const to100 = (score, scale) => {
+        if (typeof score !== 'number') return null;
+        return scale === '0-10' ? score * 10 : score;
+      };
+      const bbScore100 = to100(evalResult.score, evalResult.scoreScale);
+      const wbScore100 = whiteboxResult ? to100(whiteboxResult.score, whiteboxResult.scoreScale) : null;
+      let combinedScore;
+      if (bbScore100 != null && wbScore100 != null) {
+        combinedScore = Math.round(((bbScore100 + wbScore100) / 2) * 10) / 10;
+      } else {
+        combinedScore = bbScore100 != null ? bbScore100 : (wbScore100 != null ? wbScore100 : null);
       }
 
       // 构建完整报告
       const report = {
         ...evalResult,
         score: combinedScore,
+        scoreScale: '0-100',
         standard: standard || 'a2a-v0.6',
         mode: mode || 'blackbox',
         adapter: adapter.name,
@@ -571,10 +615,12 @@ class EvalAPI {
           const wbWeight = req.body.agentPath ? 30 : 15;   // 本地白盒才有完整数据
           const bbWeight = 50 + (req.body.agentPath ? 0 : 15);
           const dims = [
-            { name: 'blackbox', score: combinedScore, weight: bbWeight, note: req.body.agentPath ? '' : '远程白盒数据有限，权重补给黑盒' },
-            { name: 'whitebox', score: whiteboxResult ? whiteboxResult.score : null, weight: wbWeight, note: req.body.agentPath ? '' : '远程 introspect 数据有限，降权' },
-            { name: 'question5', score: (v22.question5 && v22.question5.score != null) ? Math.min(10, v22.question5.score / 10) : null, weight: 10 },
-            { name: 'question6', score: (v22.question6 && v22.question6.score != null) ? Math.min(10, v22.question6.score / 10) : null, weight: 10 },
+            // AEP-27：同一加权和只允许一种量纲（0-100）。q5/q6 旧版先压到 0-10 再配 10 分权重，
+            //   导致「从 0 到满」只影响总分约 2 分 —— 等于白算。这里统一为 0-100。
+            { name: 'blackbox', score: bbScore100, weight: bbWeight, scale: '0-100', note: req.body.agentPath ? '' : '远程白盒数据有限，权重补给黑盒' },
+            { name: 'whitebox', score: wbScore100, weight: wbWeight, scale: '0-100', note: req.body.agentPath ? '' : '远程 introspect 数据有限，降权' },
+            { name: 'question5', score: (v22.question5 && v22.question5.score != null) ? Math.max(0, Math.min(100, v22.question5.score)) : null, weight: 10, scale: '0-100' },
+            { name: 'question6', score: (v22.question6 && v22.question6.score != null) ? Math.max(0, Math.min(100, v22.question6.score)) : null, weight: 10, scale: '0-100' },
           ];
           const available = dims.filter(d => d.score != null);
           let v22Score = null;
@@ -585,8 +631,8 @@ class EvalAPI {
           v22.score = v22Score;
           v22.dimensions = dims.map(d => ({ ...d, used: d.score != null }));
           report.v22 = v22;
+          // AEP-27：只有算出分才覆盖；v22 失败时不能把前面已经得到的分数抹成 null
           if (v22Score != null) report.score = v22Score;  // v2.2 模式综合分（缺失权重再分配）
-          report.score = v22Score;  // v2.2 模式综合分
         } catch (e) {
           report.v22 = { error: 'v2.2 维度集成失败: ' + e.message };
         }
@@ -607,7 +653,8 @@ class EvalAPI {
       res.json({
         success: true,
         id: saved.id,
-        score: evalResult.score,
+        score: report.score,
+        scoreScale: report.scoreScale || '0-100',
         recommendations: recommendations.length,
         estimatedGain,
       });
@@ -753,6 +800,7 @@ class EvalAPI {
       req,
       pathItems: spec.toItems(result),
       pathPolicy: spec.policyVersion,
+      pathScale: result.scoreScale ?? null,
     });
 
     const saved = await this.store.add(report);
@@ -868,6 +916,41 @@ class EvalAPI {
 //   单测要能直接核它（而不是核文档或核某段 if）—— 文档会过期，代码不会。
 module.exports = { EvalAPI, buildReportReceipt, PATH_ENGINES };
 
+/**
+ * 题集指纹：用例文件内容哈希（AEP-35 / AEP-25）
+ * 题集改了，判据就变了 —— 历史报告不得再声称可比。
+ * 只算内容，不算 mtime；文件按相对路径排序，保证可复算。
+ */
+let _datasetDigest = null;
+function datasetDigest() {
+  if (_datasetDigest) return _datasetDigest;
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const crypto = require('crypto');
+    const root = path.join(__dirname, '../../casesets');
+    const files = [];
+    const walk = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (e.name.endsWith('.json')) files.push(p);
+      }
+    };
+    walk(root);
+    files.sort();
+    const h = crypto.createHash('sha256');
+    for (const f of files) {
+      h.update(path.relative(root, f));
+      h.update(fs.readFileSync(f));
+    }
+    _datasetDigest = 'ds_' + h.digest('hex').slice(0, 16);
+  } catch {
+    _datasetDigest = 'ds_unavailable';
+  }
+  return _datasetDigest;
+}
+
 
 /**
  * [2026-11-02 P0-1] 从评测报告构建判定回执
@@ -929,11 +1012,27 @@ function buildReportReceipt(report, ctx) {
   //   但**统一走内核**的三态构造 + 档位收敛 —— 不许各写一套「判不了算 0 分」。
   const sourceItems = ctx.pathItems || report.results || [];
   const items = sourceItems.map((r) => {
-    const raw = (r.status === verdict.VERDICT.UNDECIDED)
-      ? verdict.undecided(r.reason || verdict.UNDECIDED_REASON.UNREACHABLE, r.detail)
-      : ((r.pass === true || (typeof r.score === 'number' && r.score >= 50))
-        ? verdict.pass(r.score)
-        : verdict.fail(r.score));
+    // AEP-33（2026-12-04）：判 pass 不再靠 `score >= 50` 猜 ——
+    //   structure / archaeology 产出 0-10 分，9.0 会被旧逻辑判成 FAIL。
+    //   优先级：显式三态 status/state > pass 布尔 > 按 scoreScale 比较阈值。
+    const explicit = r.status || r.state || null;
+    const scale = r.scoreScale || ctx.pathScale || '0-100';
+    const passLine = scale === '0-10' ? 5 : 50;
+    let raw;
+    if (explicit === verdict.VERDICT.UNDECIDED) {
+      raw = verdict.undecided(r.reason || verdict.UNDECIDED_REASON.UNREACHABLE, r.detail);
+    } else if (explicit === verdict.VERDICT.PASS) {
+      raw = verdict.pass(r.score);
+    } else if (explicit === verdict.VERDICT.FAIL) {
+      raw = verdict.fail(r.score);
+    } else if (r.pass === true || r.pass === false) {
+      raw = r.pass ? verdict.pass(r.score) : verdict.fail(r.score);
+    } else if (typeof r.score === 'number') {
+      raw = r.score >= passLine ? verdict.pass(r.score) : verdict.fail(r.score);
+    } else {
+      // 既没有三态也没有分 → 没测到，不许当 0 分
+      raw = verdict.undecided(verdict.UNDECIDED_REASON.MISSING_FIELD, '结果项缺 status/pass/score');
+    }
     // 过程信号只挂标记（第三条），这里允许用例自带 processSignals
     const withFlags = verdict.attachProcessFlags(raw, r.processSignals || []);
     // 需要工具级可见性的用例在低档位下只能 UNDECIDED
@@ -990,6 +1089,24 @@ function buildReportReceipt(report, ctx) {
     mode: mode || 'blackbox',
     standard: ctx.standard || 'a2a-v0.6',
     weights: (report.results || []).reduce((m, r) => { m[r.id] = r.weight; return m; }, {}),
+    // AEP-35：把「真正的判据」纳入指纹 —— 旧版只覆盖上面几项，
+    //   config 里一个都没有，于是 fields=[]、改阈值/词表指纹都不变。
+    thresholds: {
+      minCoverage: 0.6,
+      perf: { good_ms: 2000, pass_ms: 5000 },
+      structurePass: 40,          // 结构密度 raw<40 视为不合格（修复清单第 10 项）
+    },
+    words: {
+      structureReasoning: STRUCTURE_DEFAULTS.reasoningWords,
+      structureTemplates: STRUCTURE_DEFAULTS.templateFlags,
+    },
+    dimensions: ARCH_DIMENSIONS,
+    engines: {
+      structure: STRUCTURE_WEIGHTS,
+      judges: 'judges/2026-12-04',
+      verdict: 'verdict/1.0.0',
+    },
+    dataset: datasetDigest(),
   });
 
   // P1-5：委托边界落在报告层（回执里也有一份，两边同源）。

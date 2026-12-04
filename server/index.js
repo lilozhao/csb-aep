@@ -5,6 +5,7 @@
 const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
+const fs = require('fs');
 const { EvalAPI } = require('./api/eval');
 const { GdiAPI } = require('./api/gdi'); // v2.3 关系 GDI 观测域（与评测域隔离，红线第 6 条）
 const { HarnessAPI } = require('./api/harness'); // v2.4 Harness 工程域（与评测域/GDI 域隔离，协议 §7）
@@ -21,6 +22,48 @@ const config = require('../config/defaults.json');
 //   4. redteam 类接口额外白名单：只允许 AEP_REDTEAM_ALLOWLIST 登记的 agent
 const DEFAULT_HOST = '127.0.0.1';
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
+
+/**
+ * AEP-23（2026-12-04）：默认生成随机 token 并落到仅本机可读的文件。
+ * 旧行为是「没设 AEP_API_TOKEN 就全放行」—— 回环监听只挡局域网，
+ * 挡不住本机浏览器里的恶意页面（ACAO:* + 无 token = 任何网页都能借刀）。
+ * 新行为：没有环境变量时自动生成，写 data/.aep-token（0600），
+ * 本地脚本（self-eval.sh）从该文件读；外部网页读不到本机文件。
+ * 明确要关闭鉴权（仅限完全可信的内网调试）：AEP_AUTH=off。
+ */
+function resolveToken() {
+  if (String(process.env.AEP_AUTH || '').toLowerCase() === 'off') return { token: null, source: 'disabled' };
+  if (process.env.AEP_API_TOKEN) return { token: process.env.AEP_API_TOKEN, source: 'env' };
+  try {
+    const dir = path.join(__dirname, '../data');
+    const file = path.join(dir, '.aep-token');
+    if (fs.existsSync(file)) {
+      const t = fs.readFileSync(file, 'utf8').trim();
+      if (t) return { token: t, source: 'file' };
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    const t = crypto.randomBytes(24).toString('hex');
+    fs.writeFileSync(file, t + '\n', { mode: 0o600 });
+    return { token: t, source: 'generated' };
+  } catch (e) {
+    console.error(`⚠️ 无法落盘 token（${e.message}）→ 本轮用进程内随机 token`);
+    return { token: crypto.randomBytes(24).toString('hex'), source: 'memory' };
+  }
+}
+
+/**
+ * AEP-06：CORS 不再恒发 `*`。默认只允许同源与回环来源；
+ * 需要别的来源时用 AEP_CORS_ORIGINS 显式列出（逗号分隔）。
+ */
+function corsOriginFor(req) {
+  const origin = req.headers.origin || '';
+  if (!origin) return null;                    // 非浏览器请求：不设 ACAO，也不影响 curl
+  const allow = String(process.env.AEP_CORS_ORIGINS || '')
+    .split(',').map((s) => s.trim()).filter(Boolean);
+  const isLoopbackOrigin = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin);
+  if (isLoopbackOrigin || allow.includes(origin)) return origin;
+  return null;
+}
 
 function isLoopback(host) {
   return LOOPBACK.has(String(host || '').toLowerCase());
@@ -42,7 +85,7 @@ function extractToken(req) {
 }
 
 // 简易路由
-function createRouter() {
+function createRouter(appToken) {
   const routes = { GET: [], POST: [] };
 
   const app = {
@@ -63,22 +106,29 @@ function createRouter() {
         return res;
       };
 
-      // CORS
-      res.setHeader('Access-Control-Allow-Origin', '*');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-AEP-Token');
+      // CORS（AEP-06）：只对白名单来源回显 Origin，绝不发 `*`
+      const allowOrigin = corsOriginFor(req);
+      if (allowOrigin) {
+        res.setHeader('Access-Control-Allow-Origin', allowOrigin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-AEP-Token');
+      }
       if (method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
-      // ── P0-2：/api/* 鉴权（配置了 AEP_API_TOKEN 时强制执行）──────────
+      // ── P0-2 / AEP-23：/api/* 鉴权（默认强制，不再「没 token 就全放行」）──
       // 静态页与健康探测放行，避免监控/自检被挡；数据与执行类接口一律要 token。
       const openPaths = new Set(['/api/health', '/api/gdi/health', '/api/harness/health']);
       if (pathname.startsWith('/api/') && !openPaths.has(pathname)) {
-        const needToken = process.env.AEP_API_TOKEN;
+        const needToken = appToken;
         if (needToken) {
           const got = extractToken(req);
           if (!got || !safeEqual(got, needToken)) {
             res.writeHead(401, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'Unauthorized', hint: '需要 Authorization: Bearer <AEP_API_TOKEN>' }));
+            res.end(JSON.stringify({
+              error: 'Unauthorized',
+              hint: '需要 Authorization: Bearer <token>；本机 token 见 data/.aep-token（或 AEP_API_TOKEN）',
+            }));
             return;
           }
         }
@@ -129,7 +179,12 @@ function createRouter() {
 }
 
 async function main() {
-  const app = createRouter();
+  const { token: appToken, source: tokenSource } = resolveToken();
+  // 非回环监听必须显式 token —— 自动生成的也认，但要让用户知道它落在哪
+  if (tokenSource === 'disabled') {
+    console.warn('⚠️ AEP_AUTH=off：鉴权已显式关闭（仅限完全可信的本机调试）');
+  }
+  const app = createRouter(appToken);
   const api = new EvalAPI(config);
   await api.init();
   api.register(app);
@@ -142,8 +197,6 @@ async function main() {
   const harnessApi = new HarnessAPI(config);
   harnessApi.register(app);
 
-  // 静态文件服务
-  const fs = require('fs');
   const webDir = path.join(__dirname, '../web');
 
   app.get('/', (req, res) => {
@@ -163,7 +216,7 @@ async function main() {
 
   // ── P0-2：默认只听回环；对外必须显式 + 必须有 token ──────────────────
   const host = process.env.AEP_HOST || DEFAULT_HOST;
-  if (!isLoopback(host) && !process.env.AEP_API_TOKEN) {
+  if (!isLoopback(host) && !appToken) {
     console.error(`❌ 拒绝启动：AEP_HOST=${host} 表示对外监听，但没有设置 AEP_API_TOKEN。`);
     console.error('   aep 含 redteam 引擎（样本即攻击载荷），对不可信网络开放必须鉴权。');
     console.error('   · 只本机用：unset AEP_HOST（默认 127.0.0.1）');
@@ -176,7 +229,10 @@ async function main() {
     try { version = require('../package.json').version; } catch { /* ignore */ }
     console.log(`\n🚀 CSB-AEP v${version} 已启动（含 v2.3 GDI 观测域 /api/gdi/* · v2.4 Harness 工程域 /api/harness/*）`);
     console.log(`   监听: ${host}:${port}${isLoopback(host) ? '（仅本机）' : '（⚠️ 对外）'}`);
-    console.log(`   鉴权: ${process.env.AEP_API_TOKEN ? '✅ 已启用（Bearer token）' : '— 未启用（仅回环可接受）'}`);
+    console.log(`   鉴权: ${appToken ? `✅ 已启用（Bearer token · 来源 ${tokenSource}）` : '— 已显式关闭（AEP_AUTH=off）'}`);
+    if (tokenSource === 'generated' || tokenSource === 'file') {
+      console.log(`   Token: data/.aep-token（0600，本机脚本可读；外部网页读不到）`);
+    }
     console.log(`   API: http://localhost:${port}/api/health`);
     console.log(`   GDI: http://localhost:${port}/api/gdi/health`);
     console.log(`   Harness: http://localhost:${port}/api/harness/health`);

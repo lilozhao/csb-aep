@@ -243,6 +243,8 @@ class BlackBoxEngine {
             weight: test.weight,
             score: analysis.score,
             pass: analysis.pass,
+            // AEP-11：结果项必须有显式三态 —— 聚合不许靠 score>=50 猜
+            status: analysis.pass ? VERDICT.PASS : VERDICT.FAIL,
             detail: result.response.substring(0, 100),
             response: result.response,
           });
@@ -272,6 +274,7 @@ class BlackBoxEngine {
         weight: 5,
         score: responseTime < 2000 ? 100 : responseTime < 5000 ? 70 : 30,
         pass: responseTime < 5000,
+        status: responseTime < 5000 ? VERDICT.PASS : VERDICT.FAIL,
         detail: `${responseTime}ms`,
       });
     } catch (e) {
@@ -297,6 +300,7 @@ class BlackBoxEngine {
       duration: totalTime,
       results,
       score: this.calculateScore(results),
+      scoreScale: '0-100',
       coverage: this.calculateCoverage(results),
       fourQuestions: BlackBoxEngine.aggregateFourQuestions(results),  // 四问聚合（REV-2026-08-30 议题A）
     };
@@ -327,14 +331,16 @@ class BlackBoxEngine {
     const buckets = { connect: [], contract: [], goodwill: [], trust: [], refusal: [] };
     for (const r of results) {
       const q = r.q || this.Q_MAP[r.category];
-      if (q && buckets[q]) buckets[q].push(r);
+      // AEP-36（2026-12-04）：UNDECIDED 不进分母 —— 与 calculateScore 同一口径。
+      // 旧实现把「没测到」的项按 0 计入，同一份数据在两条路径上给出两个结论。
+      if (q && buckets[q] && r.status !== VERDICT.UNDECIDED) buckets[q].push(r);
     }
     const out = {};
     for (const q in buckets) {
       const list = buckets[q];
       if (!list.length) { out[q] = null; continue; }
       const wSum = list.reduce((s, r) => s + r.weight, 0);
-      const score = list.reduce((s, r) => s + (r.score / 100) * r.weight, 0);
+      const score = list.reduce((s, r) => s + ((typeof r.score === 'number' ? r.score : 0) / 100) * r.weight, 0);
       out[q] = wSum ? +((score / wSum) * 100).toFixed(1) : null;
     }
     return out;

@@ -124,6 +124,8 @@ class WhiteBoxEngine {
       timestamp: cstNow(),
       dimensions: results,
       score: this.calculateTotalScore(results),
+      // AEP-34：白盒是 0-10 量纲，出口显式声明，合成方按 scale 归一化
+      scoreScale: '0-10',
     };
   }
 

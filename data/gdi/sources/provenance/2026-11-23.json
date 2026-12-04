@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "generatedAt": "2026-11-23T16:00:14.794Z",
+    "snapshotDay": "2026-11-23",
+    "lateRun": false,
+    "catchup": true,
+    "source": "csb-memory/data/raw/*.jsonl",
+    "days": 7,
+    "total": 7097,
+    "nonDateFiles": [
+      {
+        "name": "raw-evolution",
+        "events": 2069
+      }
+    ]
+  },
+  "metrics": {
+    "sealedRate": 0.2115,
+    "provenanceCoverage": 1,
+    "sealed": 1501,
+    "burning": 3527,
+    "lastFileAge": 0
+  },
+  "daily": [
+    {
+      "day": "2026-11-17",
+      "total": 56,
+      "sealed": 15,
+      "sealedRate": 0.26785714285714285
+    },
+    {
+      "day": "2026-11-18",
+      "total": 86,
+      "sealed": 15,
+      "sealedRate": 0.1744186046511628
+    },
+    {
+      "day": "2026-11-19",
+      "total": 52,
+      "sealed": 6,
+      "sealedRate": 0.11538461538461539
+    },
+    {
+      "day": "2026-11-20",
+      "total": 55,
+      "sealed": 4,
+      "sealedRate": 0.07272727272727272
+    },
+    {
+      "day": "2026-11-21",
+      "total": 57,
+      "sealed": 4,
+      "sealedRate": 0.07017543859649122
+    },
+    {
+      "day": "2026-11-22",
+      "total": 78,
+      "sealed": 13,
+      "sealedRate": 0.16666666666666666
+    },
+    {
+      "day": "2026-11-23",
+      "total": 53,
+      "sealed": 13,
+      "sealedRate": 0.24528301886792453
+    }
+  ]
+}

@@ -67,9 +67,12 @@ t('成本档位 top → 10', () => {
   assert.strictEqual(r.status, 'ok');
   assert.ok(typeof r.avgCostPerTask === 'number');
 });
-t('无单价 → 仍出近似 + note', () => {
+// AEP-37 口径修正（2026-12-04）：无同类对照 → N/A，禁止「自己跟自己比」拿 10 分。
+// 旧断言锁的是自比自（peers=[自身] → 恒 top），正是评审报告 B2/B3/B4 的问题。
+t('无对照 → N/A（不再自比自）', () => {
   const r = b4(CFG, { traces: [mkTrace(1000, 5, 100)] });
-  assert.strictEqual(r.status, 'ok');
+  assert.strictEqual(r.score, null);
+  assert.strictEqual(r.status, 'N/A');
   assert.ok(r.note);
 });
 

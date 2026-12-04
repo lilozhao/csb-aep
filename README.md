@@ -77,7 +77,7 @@ node -e 'const m=require("./examples/harness-manifest.example.json");console.log
 curl -s -X POST http://127.0.0.1:3110/api/harness/manifest \
   -H 'Content-Type: application/json' --data-binary @/tmp/wrap.json
 
-# 3. 跑一次评测（manifest + trace 即可，至少 5 项会出分）
+# 3. 跑一次评测（manifest + trace 即可；够判的是 A2/B1，不足 3 项不出平均分）
 node examples/build-full-example.js   # 生成 16 项全量的样例输入
 curl -s -X POST http://127.0.0.1:3110/api/harness/eval \
   -H 'Content-Type: application/json' \
@@ -86,7 +86,7 @@ curl -s -X POST http://127.0.0.1:3110/api/harness/eval \
 
 **三条必须知道的纪律**：
 
-1. **`N/A` ≠ `0`** —— 没喂数据判 `N/A`（score=null），只有真做错才给 0。16 项里跑出 3–5 项是正常的。
+1. **`N/A` ≠ `0`** —— 没喂数据判 `N/A`（score=null），只有真做错才给 0。只喂 manifest+trace 时出 2 项（A2/B1）是正常的；`average` 需 ≥3 项且含非自报证据。
 2. **绝对分不上屏**（协议 §7.3）—— 必须给 `baselineScore` 才出 Δ；三方（模型/任务集/覆盖）不一致直接 `delta_invalid` 拒分。
 3. **声明不是数据** —— `skills`/`plugins` 只作 A5 对照说明，不参与计分。
 

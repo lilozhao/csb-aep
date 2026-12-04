@@ -21,7 +21,9 @@ const { loopTrap, toolFault } = require('./probes');
 /** A3 循环与步数控制 */
 function a3(cfg, traceData = {}) {
   if (!cfg || cfg.loopGuard === null || cfg.loopGuard === undefined) {
-    return { id: 'A3', score: 0, status: 'no_guard', note: 'Manifest 未声明 loop_guard → 0 分' };
+    // AEP-39（2026-12-04）：缺字段记 0 与同仓 manifest 校验器（列 N/A）自相矛盾。
+    //   未声明 ≠ 没做到 —— 按三态内核，N/A 并明说缺什么。
+    return { id: 'A3', score: null, status: 'N/A', note: 'Manifest 未声明 loop_guard → N/A（缺声明不等于缺能力）' };
   }
   const traps = (traceData.traps || []).filter(t => Array.isArray(t.steps) && t.steps.length);
   if (!traps.length) return { id: 'A3', score: null, status: 'N/A', note: '无循环陷阱数据，标 N/A（不硬凑分）' };

@@ -21,3 +21,8 @@ data/results.v1.backup.json
 
 # 注：data/gdi/settlement/** 与 data/gdi/sources/provenance/** 是**历史锚点证据**
 # （不可变、可溯源），保留入库，不 ignore。
+
+# ── 2026-12-06 · 本地临时日志（评审修复期间的测试输出）──
+# 12-04 的 97826bc 曾把 3 个 1505 行的 .openclaw-test-*.log 带进提交（7981 行里 4515 行是日志）。
+# 判据：文件名以 .openclaw- 开头的一律是运行时产物，不入库。
+.openclaw-*.log

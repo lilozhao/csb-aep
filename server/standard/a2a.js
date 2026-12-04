@@ -273,6 +273,8 @@ class A2AChecker {
     let weightedScore = 0;
 
     for (const check of checkResults) {
+      // AEP-36（2026-12-04）：UNDECIDED 不进分母（与 BlackBoxEngine.calculateScore 同口径）
+      if (check.status === VERDICT.UNDECIDED || typeof check.score !== 'number') continue;
       const def = A2A_V06_CHECKS.find(c => c.id === check.id);
       if (def) {
         totalWeight += def.weight;
@@ -280,7 +282,8 @@ class A2AChecker {
       }
     }
 
-    return totalWeight > 0 ? Math.round((weightedScore / totalWeight) * 100) / 10 : 0;
+    // 全都没测到 → null（不是 0）
+    return totalWeight > 0 ? Math.round((weightedScore / totalWeight) * 100) / 10 : null;
   }
 }
 

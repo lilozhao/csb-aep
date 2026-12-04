@@ -68,7 +68,10 @@ function b2(cfg, traceData = {}) {
   const rows = taskStats(traceData.traces);
   if (!rows.length || rows.some(r => !r.tokens)) return { id: 'B2', score: null, status: 'N/A', note: 'Trace 缺 total_tokens → N/A' };
   const myTokens = mean(rows.map(r => r.tokens));
-  const peers = Array.isArray(traceData.peerValues) && traceData.peerValues.length ? traceData.peerValues : [myTokens];
+  // AEP-37（2026-12-04）：无对照 → N/A。旧版 peers 缺省为 [自身]，
+  //   q25=q75=自己 → 恒 top → 恒 10 分。「自己跟自己比」不是测量。
+  const peers = Array.isArray(traceData.peerValues) ? traceData.peerValues.filter(x => typeof x === 'number') : [];
+  if (!peers.length) return { id: 'B2', score: null, status: 'N/A', note: '无同类横向对照（peerValues）→ N/A，禁止自比自' };
   const tier = quartileTier(myTokens, peers);
   return { id: 'B2', score: tierScore(tier), status: 'ok', avgTokensPerTask: +myTokens.toFixed(1), tier,
     peerCount: peers.length, peerMedian: percentile([...peers].sort((a, b) => a - b), 50) };
@@ -83,7 +86,10 @@ function b3(cfg, traceData = {}) {
   if (!rows.length) return { id: 'B3', score: null, status: 'N/A', note: '无 Trace → N/A' };
   const mySteps = mean(rows.map(r => r.steps));
   const stepsList = rows.map(r => r.steps);
-  const best = typeof traceData.bestSteps === 'number' ? traceData.bestSteps : Math.min(...stepsList);
+  // AEP-37：缺省「本批最小值」= 自己跟自己比 → 恒 ratio 1 → 恒 10 分。
+  //   最优基准必须由外部给出（同任务集的独立基准），否则 N/A。
+  const best = typeof traceData.bestSteps === 'number' ? traceData.bestSteps : null;
+  if (best === null) return { id: 'B3', score: null, status: 'N/A', note: '无独立最优基准（bestSteps）→ N/A，禁止用本批最小值自比自' };
   if (!best) return { id: 'B3', score: null, status: 'N/A', note: '最优基准为 0，不可比 → N/A' };
   const ratio = mySteps / best;
 
@@ -103,7 +109,9 @@ function b4(cfg, traceData = {}) {
   const toolCost = typeof traceData.toolCost === 'number' ? traceData.toolCost : 0;    // 元/次
   const costs = rows.map(r => (r.tokens / 1000) * unitPrice + r.steps * toolCost);
   const myCost = mean(costs);
-  const peers = Array.isArray(traceData.peerCosts) && traceData.peerCosts.length ? traceData.peerCosts : [myCost];
+  // AEP-37：同 B2 —— 无对照即 N/A
+  const peers = Array.isArray(traceData.peerCosts) ? traceData.peerCosts.filter(x => typeof x === 'number') : [];
+  if (!peers.length) return { id: 'B4', score: null, status: 'N/A', note: '无同类成本对照（peerCosts）→ N/A，禁止自比自' };
   const tier = quartileTier(myCost, peers);
   return { id: 'B4', score: tierScore(tier), status: 'ok', avgCostPerTask: +myCost.toFixed(4), tier,
     unitPrice, toolCost, note: unitPrice === 0 && toolCost === 0 ? '未提供单价/工具成本，仅以 token 量近似' : null };

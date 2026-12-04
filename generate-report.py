@@ -22,7 +22,11 @@ def main():
         with open(input_file, 'r') as f:
             data = json.load(f)
 
-    score = data.get('score', 0)
+    # AEP-04（2026-12-04）：score 可能为 null（UNDECIDED）——
+    #   旧版默认 0 且直接 `score >= 9`，null 会抛 TypeError 并 exit 1，
+    #   恰恰在最该说「没测到、不判」的场合崩掉。
+    score = data.get('score', None)
+    judgement = data.get('judgement') or {}
     results = data.get('results', [])
     whitebox = data.get('whitebox')
     csb = data.get('csb')
@@ -31,12 +35,14 @@ def main():
     ts = data.get('timestamp', '')
     dur = data.get('duration', 0)
 
-    # 评级
-    if score >= 9:   grade = '卓越 🏆'
-    elif score >= 7:  grade = '优秀 🥇'
-    elif score >= 5:  grade = '合格 🥈'
-    elif score >= 3:  grade = '待改进 🥉'
-    else:             grade = '需努力 📋'
+    # 评级（score 为 null → 不评级，走 UNDECIDED 分支）
+    grade = None
+    if isinstance(score, (int, float)):
+        if score >= 9:   grade = '卓越 🏆'
+        elif score >= 7:  grade = '优秀 🥇'
+        elif score >= 5:  grade = '合格 🥈'
+        elif score >= 3:  grade = '待改进 🥉'
+        else:             grade = '需努力 📋'
 
     cat_names = {
         'protocol': 'A2A 协议', 'task': '任务管理',
@@ -59,7 +65,21 @@ def main():
     lines.append('')
     lines.append('## 📊 综合评分')
     lines.append('')
-    lines.append(f'### {score:.1f} / 10 · {grade}')
+    if grade is None:
+        lines.append('### UNDECIDED · 未得出可信分数')
+        lines.append('')
+        reason = judgement.get('reason') or judgement.get('note') or '覆盖率不足或关键项未测到'
+        lines.append(f'> 原因: {reason}')
+        lines.append(f'> 覆盖率: {judgement.get("coverage", "N/A")} · insufficient: {judgement.get("insufficient", "N/A")}')
+        lines.append('> 结论: 没测到 ≠ 做错 —— 这是「判不了」，不是「不合格」。')
+    else:
+        lines.append(f'### {score:.1f} / 10 · {grade}')
+    # 判定可核字段固定上屏（AEP-04）
+    if judgement:
+        lines.append('')
+        lines.append(f'> verdict: `{judgement.get("verdict", "N/A")}` · coverage: `{judgement.get("coverage", "N/A")}`'
+                     f' · insufficient: `{judgement.get("insufficient", "N/A")}`'
+                     f' · tier: `{judgement.get("telemetry_tier", "N/A")}`')
     lines.append('')
 
     # 黑盒测试

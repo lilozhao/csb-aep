@@ -150,7 +150,21 @@ class HarnessEvaluator {
 
     const scored = metrics.filter(m => m.score !== null);
     const naList = metrics.filter(m => m.score === null).map(m => m.id);
-    const average = scored.length ? +(scored.reduce((a, m) => a + m.score, 0) / scored.length).toFixed(2) : null;
+    // AEP-37（2026-12-04）：出分必须有下限 ——
+    //   ① 至少 3 项可评分（旧版 16 项里 12 项 N/A 仍然出 average=10.00）
+    //   ② 至少 1 项**非 manifest 自报**证据（A2 的采集口径就是读 manifest，
+    //      只有它出分等于「自述即满分」）
+    const MANIFEST_ONLY = new Set(['A2']);
+    const hasObserved = scored.some((m) => !MANIFEST_ONLY.has(m.id));
+    const enough = scored.length >= 3 && hasObserved;
+    const average = enough
+      ? +(scored.reduce((a, m) => a + m.score, 0) / scored.length).toFixed(2)
+      : null;
+    const averageNote = enough
+      ? null
+      : (scored.length < 3
+        ? `可评分项仅 ${scored.length}/16（<3）→ 不出平均分`
+        : '可评分项全部来自 manifest 自报（无实测证据）→ 不出平均分');
 
     // Δ 基线（§7.3 · T6：仅 Harness 首版强制）
     // M3.1：传入两侧元数据做任务集一致性校验，不通过则拒出 Δ
@@ -213,8 +227,9 @@ class HarnessEvaluator {
         implemented: IMPLEMENTED,
         scoredCount: scored.length,
         average,
+        averageNote,
         naMetrics: naList,
-        note: 'v2.4.2：16 项全量落地（A9+B5+C2）；Δ 需传 baselineScore，无 Δ 不上屏（§7.3）。',
+        note: 'v2.4.3：16 项全量落地（A9+B5+C2）；average 需 ≥3 项可评分且至少 1 项非自报；Δ 需传 baselineScore，无 Δ 不上屏（§7.3）。',
       },
       delta: deltaCard,
       gameResistance: gr,

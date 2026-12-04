@@ -65,14 +65,18 @@ t('文档列的 16 个指标 ID 与代码逐字一致', () => {
   assert.deepStrictEqual(IMPLEMENTED.slice().sort(), docIds.slice().sort());
 });
 
-console.log('\n=== 文档写的最小版：说「至少 5 项出分」必须属实 ===');
-t('manifest+trace 最小输入 → scoredCount=5', () => {
+console.log('\n=== 文档写的最小版：说「出 2 项、不出均分」必须属实 ===');
+// v2.4.3（评审 AEP-37）：无对照判 N/A，最小输入只剩 A2/B1；
+// 出分项 <3 时 average 必须为 null。文档已同步改写，这里锁住新口径。
+t('manifest+trace 最小输入 → scoredCount=2 · average=null', () => {
   const ev = new HarnessEvaluator();
   const traces = fs.readFileSync(path.join(EX, 'trace.example.jsonl'), 'utf8')
     .trim().split('\n').map(JSON.parse);
   const r = ev.evaluate({ manifest: MANIFEST, traces });
-  assert.strictEqual(r.partial.scoredCount, 5, `实际 ${r.partial.scoredCount}`);
-  assert.strictEqual(r.partial.naMetrics.length, 11, `N/A 实际 ${r.partial.naMetrics.length}`);
+  assert.strictEqual(r.partial.scoredCount, 2, `实际 ${r.partial.scoredCount}`);
+  assert.strictEqual(r.partial.average, null, `实际 ${r.partial.average}`);
+  assert.ok(r.partial.averageNote, '不出均分时必须说明原因');
+  assert.strictEqual(r.partial.naMetrics.length, 14, `N/A 实际 ${r.partial.naMetrics.length}`);
 });
 
 console.log('\n=== 文档写的完整样例：说「16 项全出分」必须属实 ===');

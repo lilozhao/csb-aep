@@ -233,6 +233,25 @@
   <script>
     const API = '/api';
 
+    // AEP-38（2026-12-04）：服务端默认要求 Bearer token，前端必须带上。
+    // token 存在 localStorage（不写进页面源码）；401 时提示输入一次。
+    // 这样「开鉴权」不再等于「前端全废」。
+    async function apiFetch(url, opts = {}) {
+      const token = localStorage.getItem('aep_token') || '';
+      const headers = Object.assign({}, opts.headers || {});
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      const resp = await fetch(url, { ...opts, headers });
+      if (resp.status === 401) {
+        const input = window.prompt('需要 AEP API Token（本机见 data/.aep-token）：');
+        if (input && input.trim()) {
+          localStorage.setItem('aep_token', input.trim());
+          const retryHeaders = Object.assign({}, headers, { Authorization: 'Bearer ' + input.trim() });
+          return fetch(url, { ...opts, headers: retryHeaders });
+        }
+      }
+      return resp;
+    }
+
     // 评估步骤配置
     const EVAL_STEPS = [
       { pct: 5,  msg: '正在连接 Agent...', detail: '检查 Agent Card 是否可达' },
@@ -301,7 +320,7 @@
       if (!agent) { box.innerHTML = '<p style="color:var(--danger)">请输入 agent 名</p>'; return; }
       box.innerHTML = '<p style="color:var(--text-secondary)">观测中…</p>';
       try {
-        const resp = await fetch(`${API}/gdi/observe`, {
+        const resp = await apiFetch(`${API}/gdi/observe`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ agentName: agent, requester: 'web-ui' }),
@@ -337,7 +356,7 @@
     async function gdiSources() {
       const box = document.getElementById('gdiResult');
       try {
-        const resp = await fetch(`${API}/gdi/sources`);
+        const resp = await apiFetch(`${API}/gdi/sources`);
         const s = await resp.json();
         const fmt = list => list.length
           ? list.map(f => `${f.file} (${f.count}条)`).join('<br>')
@@ -371,7 +390,7 @@
       startProgress();
 
       try {
-        const resp = await fetch(`${API}/eval`, {
+        const resp = await apiFetch(`${API}/eval`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ agentUrl, standard, mode, framework, agentPath: agentPath || undefined }),
@@ -379,7 +398,7 @@
         const data = await resp.json();
         if (data.error) throw new Error(data.error);
 
-        const reportResp = await fetch(`${API}/eval/${data.id}`);
+        const reportResp = await apiFetch(`${API}/eval/${data.id}`);
         const report = await reportResp.json();
         stopProgress();
         setTimeout(() => {
@@ -536,7 +555,7 @@
 
     async function loadHistory() {
       try {
-        const resp = await fetch(`${API}/eval/list?limit=10`);
+        const resp = await apiFetch(`${API}/eval/list?limit=10`);
         const list = await resp.json();
         if (list.length === 0) return;
 
@@ -561,7 +580,7 @@
 
     async function viewHistory(id) {
       try {
-        const resp = await fetch(`${API}/eval/${id}`);
+        const resp = await apiFetch(`${API}/eval/${id}`);
         const report = await resp.json();
         if (report.error) throw new Error(report.error);
         renderReport(report);

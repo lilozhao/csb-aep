@@ -217,8 +217,11 @@ fs.writeFileSync("/tmp/min.json",JSON.stringify({manifest,traces}));
   -H 'Content-Type: application/json' --data-binary @/tmp/min.json
 ```
 
-**实测结果**（我们真跑过）：`scoredCount=5 · average=9`，N/A 11 项。
-这**不是失败**——你只喂了 manifest + trace，只有 A2/B1/B2/B3/B4 这几项够判。
+**实测结果**（我们真跑过）：`scoredCount=2 · average=null`，N/A 14 项。
+这**不是失败**——你只喂了 manifest + trace，够判的只有 A2（manifest 声明的压缩触发比）与 B1（延迟）。
+
+> v2.4.3 口径变更（评审 AEP-37）：B2/B3/B4 缺同类对照时判 `N/A`，不再拿「自己跟自己比」凑满分；
+> `average` 需 ≥3 项可评分且至少 1 项非 manifest 自报证据，否则不出平均分。
 
 ### 3.2 完整样例（16 项全出分）
 
@@ -314,8 +317,9 @@ curl -s -X POST http://127.0.0.1:3110/api/harness/eval \
 
 ## 7. 常见问题
 
-**Q：我 `scoredCount` 只有 3–5 项，是不是装坏了？**
-不是。只喂 manifest + trace 就是这个数（实测 5 项）。Harness 域 16 项里有 11 项需要专门埋点，见 §4 表。
+**Q：我 `scoredCount` 只有 2–3 项，是不是装坏了？**
+不是。只喂 manifest + trace 就是这个数（实测 2 项：A2/B1）。Harness 域 16 项里有 14 项需要专门埋点或外部对照，见 §4 表。
+出分项不足 3 时 `average=null`，并给出 `averageNote` —— 不硬凑均分。
 
 **Q：`manifest.valid=false` 怎么办？**
 先看 `errors`。最常见是 `max_iterations` 配置面根本没有这个键 —— 那就**如实留 null 判 N/A**，别编一个数。改数字让卡变绿是自欺。
