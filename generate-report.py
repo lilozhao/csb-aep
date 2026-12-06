@@ -4,8 +4,19 @@ CSB-AEP 报告生成器
 用法: python3 generate-report.py <eval-json-file> [output.md]
       或通过管道: curl -s ... | python3 generate-report.py - output.md
 """
-import sys, json
+import sys, json, os
 from datetime import datetime
+
+# 版本单一来源：package.json（AEP-17：报告页脚此前写死 v2.2，与 VERSION 长期不符）
+def _app_version():
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, 'package.json'), encoding='utf-8') as f:
+            return json.load(f).get('version', 'unknown')
+    except Exception:
+        return 'unknown'
+
+APP_VERSION = _app_version()
 
 def main():
     if len(sys.argv) < 2:
@@ -227,7 +238,8 @@ def main():
 
     lines.append('---')
     lines.append('')
-    lines.append('*由 CSB-AEP v2.2 生成 · https://gitee.com/lilozhao/csb-aep*')
+    # AEP-17：页脚写死 v2.2 与 VERSION=2.4.3 长期不符 —— 改为读实际版本
+    lines.append(f'*由 CSB-AEP v{APP_VERSION} 生成 · https://gitee.com/lilozhao/csb-aep*')
 
     report = '\n'.join(lines)
 

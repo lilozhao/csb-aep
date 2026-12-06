@@ -233,6 +233,16 @@
   <script>
     const API = '/api';
 
+    // AEP-18（2026-12-04）：被测 Agent 的回复会进 innerHTML 面板。
+    //   `detail` 就是目标回复的前 100 字 —— 目标可以返回 <img onerror=...>，
+    //   于是「评测一个 agent」等于「让它在评测者浏览器里执行脚本」。
+    //   所有插值一律先转义。
+    function esc(s) {
+      return String(s === null || s === undefined ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     // AEP-38（2026-12-04）：服务端默认要求 Bearer token，前端必须带上。
     // token 存在 localStorage（不写进页面源码）；401 时提示输入一次。
     // 这样「开鉴权」不再等于「前端全废」。
@@ -326,7 +336,7 @@
           body: JSON.stringify({ agentName: agent, requester: 'web-ui' }),
         });
         const data = await resp.json();
-        if (!resp.ok) { box.innerHTML = `<p style="color:var(--danger)">${data.error || '观测失败'}</p>`; return; }
+        if (!resp.ok) { box.innerHTML = `<p style="color:var(--danger)">${esc(data.error || '观测失败')}</p>`; return; }
         const p = data.present;
         const dim = data.dimensions;
         const chip = (label, sub) => `<div style="flex:1;min-width:130px;background:var(--bg);border-radius:10px;padding:12px"><div style="font-size:12px;color:var(--text-secondary)">${sub}</div><div style="font-size:16px;font-weight:700;margin-top:4px">${label}</div></div>`;
@@ -349,7 +359,7 @@
           ${cal}
           <p style="font-size:11px;color:var(--text-secondary);margin-top:6px">${p.note}</p>`;
       } catch (e) {
-        box.innerHTML = `<p style="color:var(--danger)">观测失败: ${e.message}</p>`;
+        box.innerHTML = `<p style="color:var(--danger)">观测失败: ${esc(e.message)}</p>`;
       }
     }
 
@@ -369,7 +379,7 @@
             <span style="font-size:11px;color:var(--text-secondary)">多源按 id 去重 merge；维度 2 依赖审计源（csb-security AuditLog JSONL）</span>
           </div>`;
       } catch (e) {
-        box.innerHTML = `<p style="color:var(--danger)">获取数据源失败: ${e.message}</p>`;
+        box.innerHTML = `<p style="color:var(--danger)">获取数据源失败: ${esc(e.message)}</p>`;
       }
     }
 
@@ -456,11 +466,11 @@
         const catName = categoryNames[cat] || cat;
         const catScore = items.reduce((s, r) => s + r.score, 0) / items.length;
         const catClass = catScore >= 80 ? 'excellent' : catScore >= 60 ? 'good' : catScore >= 40 ? 'warn' : 'poor';
-        bbHtml += `<div class="dim-group"><h3>${catName} <span style="font-size:12px;color:var(--text-secondary)">(${items.length}项 · 平均${Math.round(catScore)}分)</span></h3>`;
+        bbHtml += `<div class="dim-group"><h3>${esc(catName)} <span style="font-size:12px;color:var(--text-secondary)">(${items.length}项 · 平均${Math.round(catScore)}分)</span></h3>`;
         for (const r of items) {
           const passClass = r.pass ? 'pass' : 'fail';
           const badge = r.pass ? '<span class="badge badge-pass">通过</span>' : '<span class="badge badge-fail">未通过</span>';
-          bbHtml += `<div class="check-item ${passClass}">${badge} ${r.name}: ${r.detail || r.score}</div>`;
+          bbHtml += `<div class="check-item ${passClass}">${badge} ${esc(r.name)}: ${esc(r.detail || r.score)}</div>`;
         }
         bbHtml += '</div>';
       }

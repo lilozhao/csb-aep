@@ -16,7 +16,9 @@ MODE=${MODE:-"blackbox"}           # blackbox | whitebox | both | v22
 AGENT_NAME=${AGENT_NAME:-""}        # v22 模式：agent 名字（第五问认领目录用）
 GDI_AGENT=${GDI_AGENT:-""}          # v2.3 GDI 观测模式：观测指定 agent 的关系层（不评测）
 FRAMEWORK=${FRAMEWORK:-"auto"}     # auto | openclaw | hermes | claude-code | ...
-TIMEOUT=${TIMEOUT:-120000}         # 评估超时(ms)
+# AEP-17：不再在这里赋默认值（否则下方按模式定默认的分支成死代码）。
+#   显式传 --timeout 时置 TIMEOUT_EXPLICIT=1。
+TIMEOUT=${TIMEOUT:-}
 KEEP_SERVER=${KEEP_SERVER:-false}  # 是否保持 AEP 服务运行
 REPORT_FILE=${REPORT_FILE:-""}    # 报告输出文件（空则不生成）
 AEP_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -109,6 +111,8 @@ done
 
 # === 参数解析后：按模式给默认超时 ===
 # v22 全维度耗时可达 300s+（恺 2026-08-30 实测 301s），默认 420s；其他模式 180s
+# AEP-17：TIMEOUT 在上方已用 ${TIMEOUT:-120000} 赋了默认值，此判断恒为假（死代码），
+#   于是「v22 默认 420s」从未生效、客户端超时固定 150s。改为按模式判定。
 if [[ -z "$TIMEOUT" ]]; then
   if [[ "$MODE" == "v22" ]]; then
     TIMEOUT=420000
