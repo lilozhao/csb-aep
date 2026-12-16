@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// csb-core 依赖契约（§9 · 2026-12-16 接线）
+const _csbCore = require('../vendor/csb-core');
+_csbCore.assertCompat('0.1', { who: 'csb-aep' });
 /**
  * csb —— CSB-AEP 统一 CLI 入口（P2-3 · 2026-11-03）
  *

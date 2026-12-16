@@ -2,6 +2,11 @@
  * CSB-AEP v2.0 - Agent 质量评估平台
  * 主入口
  */
+// csb-core 依赖契约（§9 · 2026-12-16 接线）：启动即声明版本，不匹配就抛错 —— 不许静默降级。
+const _csbCore = require('../vendor/csb-core');
+const _coreCompat = _csbCore.assertCompat('0.1', { who: 'csb-aep' });
+console.log(`[csb-aep] ✅ csb-core ${_coreCompat.actual} 兼容通过（expected ${_coreCompat.expected} · match ${_coreCompat.match}）`);
+
 const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
